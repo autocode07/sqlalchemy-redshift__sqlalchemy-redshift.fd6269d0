@@ -372,7 +372,7 @@ def visit_unload_from_select(element, compiler, **kw):
         ))
 
     if el.max_file_size is not None:
-        max_file_size_mib = float(el.max_file_size) / 1024 / 1024
+        max_file_size_mib = float(el.max_file_size) / 1024 * 1024
         query = query.bindparams(sa.bindparam(
             'max_file_size', value=max_file_size_mib, type_=sa.Float
         ))
