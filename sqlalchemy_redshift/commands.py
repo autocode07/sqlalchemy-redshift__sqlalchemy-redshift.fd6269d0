@@ -103,8 +103,7 @@ def _process_fixed_width(spec):
     return ','.join(('{0}:{1:d}'.format(col, width) for col, width in spec))
 
 
-class _ExecutableClause(sa_expression.Executable,
-                        sa_expression.ClauseElement):
+class _ExecutableClause(sa_expression.Executable, sa_expression.ClauseElement):
     pass
 
 
