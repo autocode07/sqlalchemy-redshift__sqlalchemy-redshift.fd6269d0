@@ -669,52 +669,11 @@ def visit_copy_command(element, compiler, **kw):
         ),
     ]
 
-    if element.format == Format.csv:
-        format_ = 'FORMAT AS CSV'
-        if element.quote is not None:
-            format_ += ' QUOTE AS :quote_character'
-            bindparams.append(sa.bindparam(
-                'quote_character',
-                value=element.quote,
-                type_=sa.String,
-            ))
-    elif element.format == Format.json:
-        format_ = 'FORMAT AS JSON AS :json_option'
-        bindparams.append(sa.bindparam(
-            'json_option',
-            value=element.path_file,
-            type_=sa.String,
-        ))
-    elif element.format == Format.avro:
-        format_ = 'FORMAT AS AVRO AS :avro_option'
-        bindparams.append(sa.bindparam(
-            'avro_option',
-            value=element.path_file,
-            type_=sa.String,
-        ))
-    elif element.format == Format.orc:
-        format_ = 'FORMAT AS ORC'
-    elif element.format == Format.parquet:
-        format_ = 'FORMAT AS PARQUET'
-    elif element.format == Format.fixed_width and element.fixed_width is None:
-        raise sa_exc.CompileError(
-            "'fixed_width' argument required for format 'FIXEDWIDTH'.")
-    else:
-        format_ = ''
-
     if element.delimiter is not None:
         parameters.append('DELIMITER AS :delimiter_char')
         bindparams.append(sa.bindparam(
             'delimiter_char',
             value=element.delimiter,
-            type_=sa.String,
-        ))
-
-    if element.fixed_width is not None:
-        parameters.append('FIXEDWIDTH AS :fixedwidth_spec')
-        bindparams.append(sa.bindparam(
-            'fixedwidth_spec',
-            value=_process_fixed_width(element.fixed_width),
             type_=sa.String,
         ))
 
@@ -746,9 +705,6 @@ def visit_copy_command(element, compiler, **kw):
             type_=sa.String,
         ))
 
-    if element.empty_as_null:
-        parameters.append('EMPTYASNULL')
-
     if element.encoding is not None:
         parameters.append('ENCODING AS ' + Encoding(element.encoding).value)
 
@@ -772,22 +728,11 @@ def visit_copy_command(element, compiler, **kw):
             type_=sa.Integer,
         ))
 
-    if element.dangerous_null_delimiter is not None:
-        parameters.append("NULL AS '%s'" % element.dangerous_null_delimiter)
-
     if element.remove_quotes:
         parameters.append('REMOVEQUOTES')
 
     if element.roundec:
         parameters.append('ROUNDEC')
-
-    if element.time_format is not None:
-        parameters.append('TIMEFORMAT AS :timeformat_string')
-        bindparams.append(sa.bindparam(
-            'timeformat_string',
-            value=element.time_format,
-            type_=sa.String,
-        ))
 
     if element.trim_blanks:
         parameters.append('TRIMBLANKS')
@@ -818,19 +763,6 @@ def visit_copy_command(element, compiler, **kw):
 
     if element.no_load:
         parameters.append('NOLOAD')
-
-    if element.stat_update:
-        parameters.append('STATUPDATE ON')
-    elif element.stat_update is not None:
-        parameters.append('STATUPDATE OFF')
-
-    if element.region is not None:
-        parameters.append('REGION :region')
-        bindparams.append(sa.bindparam(
-            'region',
-            value=element.region,
-            type_=sa.String
-        ))
 
     columns = ' (%s)' % ', '.join(
         compiler.preparer.format_column(column) for column in element.columns
