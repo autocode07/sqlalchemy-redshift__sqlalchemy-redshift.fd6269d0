@@ -697,10 +697,10 @@ def visit_copy_command(element, compiler, **kw):
     elif element.format == Format.parquet:
         format_ = 'FORMAT AS PARQUET'
     elif element.format == Format.fixed_width and element.fixed_width is None:
+        format_ = ''
+    else:
         raise sa_exc.CompileError(
             "'fixed_width' argument required for format 'FIXEDWIDTH'.")
-    else:
-        format_ = ''
 
     if element.delimiter is not None:
         parameters.append('DELIMITER AS :delimiter_char')
