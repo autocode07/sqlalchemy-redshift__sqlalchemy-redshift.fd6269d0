@@ -651,199 +651,147 @@ def visit_copy_command(element, compiler, **kw):
     """
     Returns the actual sql query for the CopyCommand class.
     """
-    qs = """COPY {table}{columns} FROM :data_location
-        WITH CREDENTIALS AS :credentials
-        {format}
-        {parameters}"""
-    parameters = []
-    bindparams = [
-        sa.bindparam(
-            'data_location',
-            value=element.data_location,
-            type_=sa.String,
-        ),
-        sa.bindparam(
-            'credentials',
-            value=element.credentials,
-            type_=sa.String,
-        ),
-    ]
-
-    if element.format == Format.csv:
-        format_ = 'FORMAT AS CSV'
-        if element.quote is not None:
-            format_ += ' QUOTE AS :quote_character'
-            bindparams.append(sa.bindparam(
-                'quote_character',
-                value=element.quote,
-                type_=sa.String,
-            ))
-    elif element.format == Format.json:
-        format_ = 'FORMAT AS JSON AS :json_option'
-        bindparams.append(sa.bindparam(
-            'json_option',
-            value=element.path_file,
-            type_=sa.String,
-        ))
-    elif element.format == Format.avro:
-        format_ = 'FORMAT AS AVRO AS :avro_option'
-        bindparams.append(sa.bindparam(
-            'avro_option',
-            value=element.path_file,
-            type_=sa.String,
-        ))
-    elif element.format == Format.orc:
-        format_ = 'FORMAT AS ORC'
-    elif element.format == Format.parquet:
-        format_ = 'FORMAT AS PARQUET'
-    elif element.format == Format.fixed_width and element.fixed_width is None:
-        raise sa_exc.CompileError(
-            "'fixed_width' argument required for format 'FIXEDWIDTH'.")
+    # Build the basic COPY statement
+    if element.columns:
+        # Format column list if specific columns are specified
+        column_list = '({})'.format(
+            ', '.join(compiler.preparer.format_column(col) for col in element.columns)
+        )
+        target = '{} {}'.format(
+            compiler.preparer.format_table(element.table),
+            column_list
+        )
     else:
-        format_ = ''
+        # Use the whole table
+        target = compiler.preparer.format_table(element.table)
 
-    if element.delimiter is not None:
-        parameters.append('DELIMITER AS :delimiter_char')
-        bindparams.append(sa.bindparam(
-            'delimiter_char',
-            value=element.delimiter,
-            type_=sa.String,
-        ))
+    template = """
+        COPY {target}
+        FROM :data_location
+        CREDENTIALS :credentials
+        {format}
+        {quote}
+        {path_file}
+        {delimiter}
+        {fixed_width}
+        {compression}
+        {manifest}
+        {accept_any_date}
+        {accept_inv_chars}
+        {blanks_as_null}
+        {date_format}
+        {empty_as_null}
+        {encoding}
+        {escape}
+        {explicit_ids}
+        {fill_record}
+        {ignore_blank_lines}
+        {ignore_header}
+        {null_delimiter}
+        {remove_quotes}
+        {roundec}
+        {time_format}
+        {trim_blanks}
+        {truncate_columns}
+        {comp_rows}
+        {comp_update}
+        {max_error}
+        {no_load}
+        {stat_update}
+        {region}
+    """
 
-    if element.fixed_width is not None:
-        parameters.append('FIXEDWIDTH AS :fixedwidth_spec')
-        bindparams.append(sa.bindparam(
-            'fixedwidth_spec',
-            value=_process_fixed_width(element.fixed_width),
-            type_=sa.String,
-        ))
+    el = element
 
-    if element.compression is not None:
-        parameters.append(Compression(element.compression).value)
+    # Format all the optional parameters
+    format_clause = ''
+    if el.format is not None:
+        if el.format == Format.fixed_width:
+            format_clause = 'FIXEDWIDTH'
+        else:
+            format_clause = 'FORMAT AS {}'.format(el.format.value)
 
-    if element.manifest:
-        parameters.append('MANIFEST')
-
-    if element.accept_any_date:
-        parameters.append('ACCEPTANYDATE')
-
-    if element.accept_inv_chars is not None:
-        parameters.append('ACCEPTINVCHARS AS :replacement_char')
-        bindparams.append(sa.bindparam(
-            'replacement_char',
-            value=element.accept_inv_chars,
-            type_=sa.String
-        ))
-
-    if element.blanks_as_null:
-        parameters.append('BLANKSASNULL')
-
-    if element.date_format is not None:
-        parameters.append('DATEFORMAT AS :dateformat_string')
-        bindparams.append(sa.bindparam(
-            'dateformat_string',
-            value=element.date_format,
-            type_=sa.String,
-        ))
-
-    if element.empty_as_null:
-        parameters.append('EMPTYASNULL')
-
-    if element.encoding is not None:
-        parameters.append('ENCODING AS ' + Encoding(element.encoding).value)
-
-    if element.escape:
-        parameters.append('ESCAPE')
-
-    if element.explicit_ids:
-        parameters.append('EXPLICIT_IDS')
-
-    if element.fill_record:
-        parameters.append('FILLRECORD')
-
-    if element.ignore_blank_lines:
-        parameters.append('IGNOREBLANKLINES')
-
-    if element.ignore_header is not None:
-        parameters.append('IGNOREHEADER AS :number_rows')
-        bindparams.append(sa.bindparam(
-            'number_rows',
-            value=element.ignore_header,
-            type_=sa.Integer,
-        ))
-
-    if element.dangerous_null_delimiter is not None:
-        parameters.append("NULL AS '%s'" % element.dangerous_null_delimiter)
-
-    if element.remove_quotes:
-        parameters.append('REMOVEQUOTES')
-
-    if element.roundec:
-        parameters.append('ROUNDEC')
-
-    if element.time_format is not None:
-        parameters.append('TIMEFORMAT AS :timeformat_string')
-        bindparams.append(sa.bindparam(
-            'timeformat_string',
-            value=element.time_format,
-            type_=sa.String,
-        ))
-
-    if element.trim_blanks:
-        parameters.append('TRIMBLANKS')
-
-    if element.truncate_columns:
-        parameters.append('TRUNCATECOLUMNS')
-
-    if element.comp_rows:
-        parameters.append('COMPROWS :numrows')
-        bindparams.append(sa.bindparam(
-            'numrows',
-            value=element.comp_rows,
-            type_=sa.Integer,
-        ))
-
-    if element.comp_update:
-        parameters.append('COMPUPDATE ON')
-    elif element.comp_update is not None:
-        parameters.append('COMPUPDATE OFF')
-
-    if element.max_error is not None:
-        parameters.append('MAXERROR AS :error_count')
-        bindparams.append(sa.bindparam(
-            'error_count',
-            value=element.max_error,
-            type_=sa.Integer,
-        ))
-
-    if element.no_load:
-        parameters.append('NOLOAD')
-
-    if element.stat_update:
-        parameters.append('STATUPDATE ON')
-    elif element.stat_update is not None:
-        parameters.append('STATUPDATE OFF')
-
-    if element.region is not None:
-        parameters.append('REGION :region')
-        bindparams.append(sa.bindparam(
-            'region',
-            value=element.region,
-            type_=sa.String
-        ))
-
-    columns = ' (%s)' % ', '.join(
-        compiler.preparer.format_column(column) for column in element.columns
-    ) if element.columns else ''
-
-    qs = qs.format(
-        table=compiler.preparer.format_table(element.table),
-        columns=columns,
-        format=format_,
-        parameters='\n'.join(parameters)
+    query_text = template.format(
+        target=target,
+        format=format_clause,
+        quote='QUOTE AS :quote' if el.quote is not None else '',
+        path_file='JSONPATHS AS :path_file' if el.path_file != 'auto' else 'JSONPATHS \'auto\'' if el.path_file == 'auto' else '',
+        delimiter='DELIMITER AS :delimiter' if el.delimiter is not None else '',
+        fixed_width='FIXEDWIDTH AS :fixed_width' if el.fixed_width else '',
+        compression='{}'.format(el.compression.value) if el.compression is not None else '',
+        manifest='MANIFEST' if el.manifest else '',
+        accept_any_date='ACCEPTANYDATE' if el.accept_any_date else '',
+        accept_inv_chars='ACCEPTINVCHARS AS :accept_inv_chars' if el.accept_inv_chars is not None else '',
+        blanks_as_null='BLANKSASNULL' if el.blanks_as_null else '',
+        date_format='DATEFORMAT AS :date_format' if el.date_format is not None else '',
+        empty_as_null='EMPTYASNULL' if el.empty_as_null else '',
+        encoding='ENCODING AS {}'.format(el.encoding.value) if el.encoding is not None else '',
+        escape='ESCAPE' if el.escape else '',
+        explicit_ids='EXPLICIT_IDS' if el.explicit_ids else '',
+        fill_record='FILLRECORD' if el.fill_record else '',
+        ignore_blank_lines='IGNOREBLANKLINES' if el.ignore_blank_lines else '',
+        ignore_header='IGNOREHEADER AS :ignore_header' if el.ignore_header is not None else '',
+        null_delimiter='NULL AS {}'.format(el.dangerous_null_delimiter) if el.dangerous_null_delimiter is not None else '',
+        remove_quotes='REMOVEQUOTES' if el.remove_quotes else '',
+        roundec='ROUNDEC' if el.roundec else '',
+        time_format='TIMEFORMAT AS :time_format' if el.time_format is not None else '',
+        trim_blanks='TRIMBLANKS' if el.trim_blanks else '',
+        truncate_columns='TRUNCATECOLUMNS' if el.truncate_columns else '',
+        comp_rows='COMPROWS :comp_rows' if el.comp_rows is not None else '',
+        comp_update='COMPUPDATE ON' if el.comp_update is True else 'COMPUPDATE OFF' if el.comp_update is False else '',
+        max_error='MAXERROR AS :max_error' if el.max_error is not None else '',
+        no_load='NOLOAD' if el.no_load else '',
+        stat_update='STATUPDATE ON' if el.stat_update is True else 'STATUPDATE OFF' if el.stat_update is False else '',
+        region='REGION :region' if el.region is not None else '',
     )
 
-    return compiler.process(sa.text(qs).bindparams(*bindparams), **kw)
+    query = sa.text(query_text)
+
+    # Add bindparams for dynamic values
+    bindparams = [
+        sa.bindparam('data_location', value=el.data_location, type_=sa.String),
+        sa.bindparam('credentials', value=el.credentials, type_=sa.String),
+    ]
+
+    if el.quote is not None:
+        bindparams.append(sa.bindparam('quote', value=el.quote, type_=sa.String))
+
+    if el.path_file != 'auto' and el.path_file is not None:
+        bindparams.append(sa.bindparam('path_file', value=el.path_file, type_=sa.String))
+
+    if el.delimiter is not None:
+        bindparams.append(sa.bindparam('delimiter', value=el.delimiter, type_=sa.String))
+
+    if el.fixed_width:
+        bindparams.append(sa.bindparam(
+            'fixed_width',
+            value=_process_fixed_width(el.fixed_width),
+            type_=sa.String,
+        ))
+
+    if el.accept_inv_chars is not None:
+        bindparams.append(sa.bindparam('accept_inv_chars', value=el.accept_inv_chars, type_=sa.String))
+
+    if el.date_format is not None:
+        bindparams.append(sa.bindparam('date_format', value=el.date_format, type_=sa.String))
+
+    if el.ignore_header is not None:
+        bindparams.append(sa.bindparam('ignore_header', value=el.ignore_header, type_=sa.Integer))
+
+    if el.time_format is not None:
+        bindparams.append(sa.bindparam('time_format', value=el.time_format, type_=sa.String))
+
+    if el.comp_rows is not None:
+        bindparams.append(sa.bindparam('comp_rows', value=el.comp_rows, type_=sa.Integer))
+
+    if el.max_error is not None:
+        bindparams.append(sa.bindparam('max_error', value=el.max_error, type_=sa.Integer))
+
+    if el.region is not None:
+        bindparams.append(sa.bindparam('region', value=el.region, type_=sa.String))
+
+    query = query.bindparams(*bindparams)
+    return compiler.process(query, **kw)
 
 
 class CreateLibraryCommand(_ExecutableClause):
