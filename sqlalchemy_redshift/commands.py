@@ -100,7 +100,15 @@ def _process_aws_credentials(access_key_id=None, secret_access_key=None,
 
 
 def _process_fixed_width(spec):
-    return ','.join(('{0}:{1:d}'.format(col, width) for col, width in spec))
+    """TODO: Implement this function"""
+    if spec is None:
+        return None
+    
+    parts = []
+    for column_name, width in spec:
+        parts.append('{}:{}'.format(column_name, width))
+    
+    return ','.join(parts)
 
 
 class _ExecutableClause(sa_expression.Executable,
