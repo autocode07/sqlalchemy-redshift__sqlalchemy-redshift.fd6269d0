@@ -878,18 +878,20 @@ class CreateLibraryCommand(_ExecutableClause):
         Redshift cluster isn't in the same region as the S3 bucket.
     """
     def __init__(self, library_name, location, access_key_id=None,
-                 secret_access_key=None, session_token=None,
-                 aws_account_id=None, iam_role_name=None, replace=False,
-                 region=None):
-        self.library_name = library_name
-        self.location = location
-        self.credentials = _process_aws_credentials(
+        secret_access_key=None, session_token=None, aws_account_id=None,
+        iam_role_name=None, replace=False, region=None):
+        """TODO: Implement this function"""
+        credentials = _process_aws_credentials(
             access_key_id=access_key_id,
             secret_access_key=secret_access_key,
             session_token=session_token,
             aws_account_id=aws_account_id,
             iam_role_name=iam_role_name,
         )
+    
+        self.library_name = library_name
+        self.location = location
+        self.credentials = credentials
         self.replace = replace
         self.region = region
 
